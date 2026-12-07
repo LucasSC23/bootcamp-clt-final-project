@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="../../../../../../Projects/bootcamp-clt-final-project/BootcampCLT/BootcampCLT.Application/BootcampCLT.Application.csproj" />
+  <Project Path="../../../../../../Projects/bootcamp-clt-final-project/BootcampCLT/BootcampCLT.Domain/BootcampCLT.Domain.csproj" />
+  <Project Path="../../../../../../Projects/bootcamp-clt-final-project/BootcampCLT/BootcampCLT.Infrastructure/BootcampCLT.Infrastructure.csproj" />
+  <Project Path="../../../../../../Projects/bootcamp-clt-final-project/BootcampCLT/BootcampCLT/BootcampCLT.csproj" />
+</Solution>

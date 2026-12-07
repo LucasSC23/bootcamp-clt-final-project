@@ -1,0 +1,6 @@
+﻿<Solution>
+  <Project Path="BootcampCLT/BootcampCLT.csproj" />
+  <Project Path="BootcampCLT.Application/BootcampCLT.Application.csproj" />
+  <Project Path="BootcampCLT.Domain/BootcampCLT.Domain.csproj" />
+  <Project Path="BootcampCLT.Infrastructure/BootcampCLT.Infrastructure.csproj" />
+</Solution>
