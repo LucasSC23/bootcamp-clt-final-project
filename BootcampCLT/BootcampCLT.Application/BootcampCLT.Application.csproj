@@ -10,4 +10,8 @@
     <ProjectReference Include="..\BootcampCLT.Domain\BootcampCLT.Domain.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="MediatR" Version="12.1.1" />
+  </ItemGroup>
+
 </Project>
