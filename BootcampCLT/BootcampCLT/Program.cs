@@ -1,23 +1,44 @@
+using BootcampCLT.Application;
+using BootcampCLT.Infrastructure;
+using BootcampCLT.Exceptions;
+using Scalar.AspNetCore;
+
 var builder = WebApplication.CreateBuilder(args);
 
-// Add services to the container.
-
+// Registra los controladores.
 builder.Services.AddControllers();
-// Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
+
+// Configura OpenAPI.
 builder.Services.AddOpenApi();
+
+// Registra el manejo global de excepciones.
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+
+// Registra las capas de nuestra arquitectura.
+builder.Services.AddApplication();
+builder.Services.AddInfrastructure(builder.Configuration);
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
+// Captura las excepciones de manera centralizada.
+app.UseExceptionHandler();
+
+// Genera respuestas estandarizadas para errores HTTP.
+app.UseStatusCodePages();
+
+// Habilita la documentación en desarrollo.
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
+    app.MapScalarApiReference();
 }
 
-app.UseHttpsRedirection();
-
+// Habilita la autorización.
 app.UseAuthorization();
 
+// Registra las rutas de los controladores.
 app.MapControllers();
 
+// Inicia la API.
 app.Run();

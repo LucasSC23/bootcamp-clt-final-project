@@ -1,0 +1,30 @@
+services:
+  postgres:
+    image: postgres:17
+    container_name: bootcamp-postgres
+
+    # Variables de entorno.
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+
+    # Configuración de puertos.
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT}:5432"
+
+    # Persistencia de datos.
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+    # Verifica la disponibilidad de PostgreSQL.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
