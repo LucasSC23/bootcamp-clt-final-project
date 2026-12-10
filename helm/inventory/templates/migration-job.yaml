@@ -1,0 +1,54 @@
+apiVersion: batch/v1
+kind: Job
+
+metadata:
+  name: inventory-migration-{{ .Release.Revision }}
+  namespace: {{ .Release.Namespace }}
+
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 300
+
+  template:
+    spec:
+      restartPolicy: Never
+
+      containers:
+        - name: migration
+          image: {{ .Values.postgres.image | quote }}
+
+          # Obtiene las configuraciones y credenciales.
+          envFrom:
+            - configMapRef:
+                name: inventory-config
+
+            - secretRef:
+                name: inventory-secret
+
+          # Espera PostgreSQL y ejecuta las migraciones.
+          command:
+            - sh
+            - -c
+            - |
+              until pg_isready -h "$POSTGRES_HOST" -p "$POSTGRES_PORT" -U "$POSTGRES_USER" -d "$POSTGRES_DB"; do
+                sleep 3
+              done
+
+              export PGPASSWORD="$POSTGRES_PASSWORD"
+
+              psql -v ON_ERROR_STOP=1 \
+                -h "$POSTGRES_HOST" \
+                -p "$POSTGRES_PORT" \
+                -U "$POSTGRES_USER" \
+                -d "$POSTGRES_DB" \
+                -f /migrations/migrations.sql
+
+          volumeMounts:
+            - name: migrations
+              mountPath: /migrations
+              readOnly: true
+
+      volumes:
+        - name: migrations
+          configMap:
+            name: inventory-migrations

@@ -1,0 +1,71 @@
+﻿apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: inventory-api
+  namespace: {{ .Release.Namespace }}
+
+spec:
+  # Inicialmente ejecutamos una instancia de la API.
+  replicas: {{ .Values.api.replicas }}
+
+  selector:
+    matchLabels:
+      app: inventory-api
+
+  template:
+    metadata:
+      labels:
+        app: inventory-api
+
+    spec:
+      containers:
+        - name: inventory-api
+
+          # Imagen construida anteriormente con Docker.
+          image: {{ .Values.api.image | quote }}
+
+          # Utiliza la imagen local de Minikube.
+          imagePullPolicy: IfNotPresent
+
+          ports:
+            - containerPort: 8080
+
+          # Carga las variables del ConfigMap y Secret.
+          envFrom:
+            - configMapRef:
+                name: inventory-config
+
+            - secretRef:
+                name: inventory-secret
+
+          # Cadena de conexion utilizada por Entity Framework.
+          env:
+            - name: ConnectionStrings__DefaultConnection
+              value: "Host=$(POSTGRES_HOST);Port=$(POSTGRES_PORT);Database=$(POSTGRES_DB);Username=$(POSTGRES_USER);Password=$(POSTGRES_PASSWORD)"
+
+          # Verifica que la API pueda consultar PostgreSQL.
+          readinessProbe:
+            httpGet:
+              path: /api/v1/products
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 10
+
+          # Comprueba que la API siga escuchando conexiones.
+          livenessProbe:
+            tcpSocket:
+              port: 8080
+            initialDelaySeconds: 20
+            periodSeconds: 15
+
+          # Recursos asignados al contenedor.
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+

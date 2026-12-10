@@ -1,0 +1,13 @@
+# Configuracion de nuestra API.
+api:
+  replicas: 1
+  image: bootcamp-inventory-api:1.0.0
+
+# Configuracion de PostgreSQL.
+postgres:
+  image: postgres:17
+  storage: 1Gi
+  database: inventorydb
+
+# Ambiente de ejecucion.
+environment: Development

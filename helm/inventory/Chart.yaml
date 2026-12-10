@@ -1,0 +1,6 @@
+apiVersion: v2
+name: inventory
+description: Helm Chart para nuestra API de inventario empresarial.
+type: application
+version: 1.0.0
+appVersion: "1.0.0"

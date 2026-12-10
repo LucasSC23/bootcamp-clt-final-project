@@ -1,0 +1,16 @@
+﻿apiVersion: v1
+kind: PersistentVolumeClaim
+
+metadata:
+  name: postgres-pvc
+  namespace: {{ .Release.Namespace }}
+
+spec:
+  # Permite montar el volumen en un nodo.
+  accessModes:
+    - ReadWriteOnce
+
+  # Espacio solicitado para PostgreSQL.
+  resources:
+    requests:
+      storage: {{ .Values.postgres.storage | quote }}

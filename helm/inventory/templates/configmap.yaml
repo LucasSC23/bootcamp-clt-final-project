@@ -1,0 +1,17 @@
+﻿# Version de la API de Kubernetes.
+apiVersion: v1
+
+# Recurso para almacenar configuraciones.
+kind: ConfigMap
+
+metadata:
+  name: inventory-config
+  namespace: {{ .Release.Namespace }}
+
+# Configuraciones no confidenciales.
+data:
+  ASPNETCORE_ENVIRONMENT: {{ .Values.environment | quote }}
+  ASPNETCORE_HTTP_PORTS: "8080"
+  POSTGRES_DB: {{ .Values.postgres.database | quote }}
+  POSTGRES_HOST: "postgres"
+  POSTGRES_PORT: "5432"
