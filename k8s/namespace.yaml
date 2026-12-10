@@ -1,0 +1,9 @@
+# Version de la API de Kubernetes.
+apiVersion: v1
+
+# Tipo de recurso que queremos crear.
+kind: Namespace
+
+# Informacion que identifica al recurso.
+metadata:
+  name: inventory

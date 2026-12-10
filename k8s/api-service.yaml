@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: inventory-api
+  namespace: inventory
+
+spec:
+  # Permite acceder a la API dentro del cluster.
+  type: ClusterIP
+
+  # Selecciona los pods de nuestra API.
+  selector:
+    app: inventory-api
+
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+      protocol: TCP
