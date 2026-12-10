@@ -1,0 +1,20 @@
+# Archivos de Git
+.git
+.gitignore
+
+# Archivos de Visual Studio
+**/.vs
+**/bin
+**/obj
+**/*.user
+**/*.suo
+
+# Configuraciones sensibles
+**/.env
+**/.env.*
+!**/.env.example
+
+# Archivos innecesarios
+**/TestResults
+**/logs
+**/*.log

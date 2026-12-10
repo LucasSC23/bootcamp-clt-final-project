@@ -1,28 +1,49 @@
 services:
+
+  # Base de datos PostgreSQL.
   postgres:
     image: postgres:17
     container_name: bootcamp-postgres
 
-    # Variables de entorno.
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
 
-    # Configuración de puertos.
     ports:
       - "127.0.0.1:${POSTGRES_PORT}:5432"
 
-    # Persistencia de datos.
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
-    # Verifica la disponibilidad de PostgreSQL.
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 10s
       timeout: 5s
       retries: 5
+
+    restart: unless-stopped
+
+  # API de gestion de inventario.
+  api:
+    image: bootcamp-inventory-api:1.0.0
+    container_name: bootcamp-api
+
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_HTTP_PORTS: 8080
+      ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}"
+
+    ports:
+      - "127.0.0.1:8080:8080"
+
+    depends_on:
+      postgres:
+        condition: service_healthy
 
     restart: unless-stopped
 
