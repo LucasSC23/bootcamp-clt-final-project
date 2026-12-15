@@ -1,0 +1,106 @@
+{{- if .Values.seq.enabled }}
+
+# Almacenamiento persistente de Seq.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: seq-pvc
+  namespace: {{ .Release.Namespace }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: {{ .Values.seq.storage | quote }}
+
+---
+
+# Despliegue del servidor Seq.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: seq
+  namespace: {{ .Release.Namespace }}
+spec:
+  replicas: 1
+
+  strategy:
+    type: Recreate
+
+  selector:
+    matchLabels:
+      app: seq
+
+  template:
+    metadata:
+      labels:
+        app: seq
+
+    spec:
+      containers:
+        - name: seq
+          image: {{ .Values.seq.image | quote }}
+
+          ports:
+            - containerPort: 80
+            - containerPort: 5341
+
+          env:
+            - name: ACCEPT_EULA
+              value: "Y"
+
+            - name: SEQ_FIRSTRUN_ADMINPASSWORDHASH
+              valueFrom:
+                secretKeyRef:
+                  name: inventory-seq-secret
+                  key: SEQ_ADMIN_PASSWORD_HASH
+
+            - name: SEQ_FIRSTRUN_REQUIREAUTHENTICATIONFORHTTPINGESTION
+              value: "False"
+
+          readinessProbe:
+            tcpSocket:
+              port: 80
+            initialDelaySeconds: 10
+            periodSeconds: 10
+
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "512Mi"
+            limits:
+              memory: "2Gi"
+
+          volumeMounts:
+            - name: seq-data
+              mountPath: /data
+
+      volumes:
+        - name: seq-data
+          persistentVolumeClaim:
+            claimName: seq-pvc
+
+---
+
+# Servicio interno de Seq.
+apiVersion: v1
+kind: Service
+metadata:
+  name: seq
+  namespace: {{ .Release.Namespace }}
+spec:
+  type: ClusterIP
+
+  selector:
+    app: seq
+
+  ports:
+    - name: web
+      port: 80
+      targetPort: 80
+
+    - name: ingestion
+      port: 5341
+      targetPort: 5341
+
+{{- end }}

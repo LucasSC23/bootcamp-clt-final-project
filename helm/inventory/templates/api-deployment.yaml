@@ -6,7 +6,6 @@ metadata:
   namespace: {{ .Release.Namespace }}
 
 spec:
-  # Inicialmente ejecutamos una instancia de la API.
   replicas: {{ .Values.api.replicas }}
 
   selector:
@@ -22,16 +21,14 @@ spec:
       containers:
         - name: inventory-api
 
-          # Imagen construida anteriormente con Docker.
+          # Imagen de nuestra API.
           image: {{ .Values.api.image | quote }}
-
-          # Utiliza la imagen local de Minikube.
           imagePullPolicy: IfNotPresent
 
           ports:
             - containerPort: 8080
 
-          # Carga las variables del ConfigMap y Secret.
+          # Configuraciones y credenciales.
           envFrom:
             - configMapRef:
                 name: inventory-config
@@ -39,12 +36,17 @@ spec:
             - secretRef:
                 name: inventory-secret
 
-          # Cadena de conexion utilizada por Entity Framework.
+          # Configuracion de PostgreSQL.
           env:
             - name: ConnectionStrings__DefaultConnection
               value: "Host=$(POSTGRES_HOST);Port=$(POSTGRES_PORT);Database=$(POSTGRES_DB);Username=$(POSTGRES_USER);Password=$(POSTGRES_PASSWORD)"
 
-          # Verifica que la API y PostgreSQL esten disponibles.
+{{ if .Values.seq.enabled }}
+            - name: Seq__ServerUrl
+              value: {{ .Values.seq.serverUrl | quote }}
+{{ end }}
+
+          # Verifica la disponibilidad de la API.
           readinessProbe:
             httpGet:
               path: /health/ready
@@ -53,7 +55,7 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 5
 
-          # Verifica que la aplicacion siga funcionando.
+          # Verifica el funcionamiento de la API.
           livenessProbe:
             httpGet:
               path: /health/live
@@ -71,4 +73,3 @@ spec:
             limits:
               cpu: "500m"
               memory: "512Mi"
-

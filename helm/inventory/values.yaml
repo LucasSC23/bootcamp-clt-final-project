@@ -11,3 +11,10 @@ postgres:
 
 # Ambiente de ejecucion.
 environment: Development
+
+# Configuracion de Seq.
+seq:
+  enabled: true
+  image: datalust/seq:2026.2.17886
+  storage: 2Gi
+  serverUrl: "http://seq:5341"
