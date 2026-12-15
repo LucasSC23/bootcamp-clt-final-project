@@ -1,9 +1,37 @@
 using BootcampCLT.Application;
 using BootcampCLT.Infrastructure;
+using BootcampCLT.Infrastructure.Persistence;
 using BootcampCLT.Exceptions;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
+using Serilog;
+using Serilog.Events;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Configura el logging estructurado.
+builder.Services.AddSerilog((services, configuration) =>
+{
+    configuration
+        .MinimumLevel.Information()
+        .MinimumLevel.Override(
+            "Microsoft", LogEventLevel.Warning)
+        .Enrich.FromLogContext()
+        .Enrich.WithProperty(
+            "Application", "InventoryAPI")
+        .Enrich.WithProperty(
+            "Environment", builder.Environment.EnvironmentName)
+        .WriteTo.Console();
+
+    // Envia los registros a Seq si esta configurado.
+    var seqUrl = builder.Configuration["Seq:ServerUrl"];
+
+    if (!string.IsNullOrWhiteSpace(seqUrl))
+    {
+        configuration.WriteTo.Seq(seqUrl);
+    }
+});
 
 // Registra los controladores.
 builder.Services.AddControllers();
@@ -19,7 +47,22 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
 
+// Verifica la disponibilidad de PostgreSQL
+// y comprueba que exista la tabla Products.
+builder.Services.AddHealthChecks()
+    .AddDbContextCheck<InventoryDbContext>(
+        name: "postgresql",
+        tags: new[] { "ready" },
+        customTestQuery: async (db, cancellationToken) =>
+        {
+            await db.Products.AnyAsync(cancellationToken);
+            return true;
+        });
+
 var app = builder.Build();
+
+// Registra las peticiones HTTP y sus resultados.
+app.UseSerilogRequestLogging();
 
 // Captura las excepciones de manera centralizada.
 app.UseExceptionHandler();
@@ -27,18 +70,36 @@ app.UseExceptionHandler();
 // Genera respuestas estandarizadas para errores HTTP.
 app.UseStatusCodePages();
 
-// Habilita la documentación en desarrollo.
+// Habilita la documentacion en desarrollo.
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
     app.MapScalarApiReference();
 }
 
-// Habilita la autorización.
+// Habilita la autorizacion.
 app.UseAuthorization();
 
 // Registra las rutas de los controladores.
 app.MapControllers();
+
+// Verifica si la aplicacion esta funcionando.
+app.MapHealthChecks("/health/live", new HealthCheckOptions
+{
+    Predicate = _ => false
+});
+
+// Verifica si la aplicacion esta preparada
+// para recibir peticiones.
+app.MapHealthChecks("/health/ready", new HealthCheckOptions
+{
+    Predicate = check => check.Tags.Contains("ready")
+});
+
+// Registra el inicio de nuestra aplicacion.
+app.Logger.LogInformation(
+    "Inventory API iniciada en ambiente {Environment}",
+    app.Environment.EnvironmentName);
 
 // Inicia la API.
 app.Run();

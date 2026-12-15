@@ -24,9 +24,26 @@ services:
 
     restart: unless-stopped
 
+  # Servidor de logging estructurado.
+  seq:
+    image: datalust/seq:latest
+    container_name: bootcamp-seq
+
+    environment:
+      ACCEPT_EULA: "Y"
+      SEQ_FIRSTRUN_ADMINPASSWORD: ${SEQ_ADMIN_PASSWORD}
+
+    ports:
+      - "127.0.0.1:5341:80"
+
+    volumes:
+      - seq_data:/data
+
+    restart: unless-stopped
+
   # API de gestion de inventario.
   api:
-    image: bootcamp-inventory-api:1.0.0
+    image: bootcamp-inventory-api:1.1.0
     container_name: bootcamp-api
 
     build:
@@ -37,6 +54,7 @@ services:
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_HTTP_PORTS: 8080
       ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}"
+      Seq__ServerUrl: "http://seq:5341"
 
     ports:
       - "127.0.0.1:8080:8080"
@@ -44,8 +62,11 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      seq:
+        condition: service_started
 
     restart: unless-stopped
 
 volumes:
   postgres_data:
+  seq_data:
