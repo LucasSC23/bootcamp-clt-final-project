@@ -1,0 +1,163 @@
+name: CI-CD Inventory API
+
+# Eventos que ejecutan nuestro pipeline.
+on:
+  push:
+    branches:
+      - main
+      - 'feature/**'
+
+  pull_request:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+# Permisos minimos necesarios.
+permissions:
+  contents: read
+
+jobs:
+
+  # INTEGRACION CONTINUA
+  ci:
+    name: Compilar y validar
+    runs-on: ubuntu-24.04
+
+    steps:
+
+      # Obtiene el codigo del repositorio.
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      # Configura el SDK definido en global.json.
+      - name: Configurar .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+
+      # Restaura las dependencias NuGet.
+      - name: Restaurar dependencias
+        run: dotnet restore BootcampCLT/BootcampCLT.slnx
+
+      # Compila nuestra solucion.
+      - name: Compilar solucion
+        run: dotnet build BootcampCLT/BootcampCLT.slnx -c Release --no-restore
+
+      # Valida la estructura de Helm.
+      - name: Validar Helm Chart
+        run: helm lint ./helm/inventory
+
+  # DESPLIEGUE CONTINUO
+  cd:
+    name: Desplegar en Minikube temporal
+
+    # Solo se ejecuta si CI finaliza correctamente.
+    needs: ci
+
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      # Construye la imagen de nuestra API.
+      - name: Construir imagen Docker
+        run: docker build -t bootcamp-inventory-api:ci .
+
+      # Inicia Kubernetes.
+      - name: Iniciar Minikube
+        run: minikube start --driver=docker --cpus=2 --memory=4096
+
+      # Carga la imagen dentro del cluster.
+      - name: Cargar imagen
+        run: minikube image load bootcamp-inventory-api:ci
+
+      # Prepara el namespace y las credenciales temporales.
+      - name: Configurar Kubernetes
+        run: |
+          kubectl create namespace inventory-ci
+
+          DB_PASSWORD=$(openssl rand -hex 24)
+
+          echo "::add-mask::$DB_PASSWORD"
+
+          kubectl create secret generic inventory-secret \
+            --namespace inventory-ci \
+            --from-literal=POSTGRES_USER=inventoryuser \
+            --from-literal=POSTGRES_PASSWORD="$DB_PASSWORD"
+
+      # Despliega la API y PostgreSQL.
+      - name: Desplegar con Helm
+        run: |
+          helm upgrade --install inventory ./helm/inventory \
+            --namespace inventory-ci \
+            --set-string api.image=bootcamp-inventory-api:ci \
+            --wait \
+            --wait-for-jobs \
+            --timeout 5m
+
+      # Verifica el estado del despliegue.
+      - name: Verificar Kubernetes
+        run: |
+          kubectl rollout status deployment/inventory-api \
+            -n inventory-ci --timeout=180s
+
+          kubectl get deployments,pods,services,jobs,pvc \
+            -n inventory-ci
+
+      # Comprueba que nuestra API realmente funciona.
+      - name: Probar API
+        run: |
+          kubectl port-forward service/inventory-api \
+            8080:8080 -n inventory-ci &
+
+          PORT_FORWARD_PID=$!
+
+          trap 'kill "$PORT_FORWARD_PID" 2>/dev/null || true' EXIT
+
+          URL="http://127.0.0.1:8080"
+
+          curl --fail --retry 15 --retry-connrefused \
+            --retry-delay 2 "$URL/health/live"
+
+          curl --fail "$URL/health/ready"
+
+          curl --fail "$URL/api/v1/products"
+
+          PRODUCT=$(curl --fail --silent --show-error \
+            -X POST "$URL/api/v1/products" \
+            -H "Content-Type: application/json" \
+            -d '{"name":"Producto CI","description":"Prueba automatizada","price":10000,"stock":5}')
+
+          ID=$(echo "$PRODUCT" | jq -er '.id')
+
+          curl --fail "$URL/api/v1/products/$ID"
+
+          curl --fail -X PUT "$URL/api/v1/products/$ID" \
+            -H "Content-Type: application/json" \
+            -d '{"name":"Producto CI actualizado","description":"Prueba automatizada","price":15000,"stock":10}' \
+            | jq -e '.stock == 10'
+
+          STATUS=$(curl --silent --show-error \
+            -o /dev/null -w '%{http_code}' \
+            -X DELETE "$URL/api/v1/products/$ID")
+
+          test "$STATUS" = "204"
+
+          STATUS=$(curl --silent --show-error \
+            -o /dev/null -w '%{http_code}' \
+            "$URL/api/v1/products/$ID")
+
+          test "$STATUS" = "404"
+
+          echo "Pruebas completadas correctamente"
+
+      # Muestra informacion util si falla el despliegue.
+      - name: Diagnosticar errores
+        if: failure()
+        run: |
+          kubectl get pods,jobs -n inventory-ci || true
+          kubectl logs deployment/inventory-api -n inventory-ci --tail=100 || true
