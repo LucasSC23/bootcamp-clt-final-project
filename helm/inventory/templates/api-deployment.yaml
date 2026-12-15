@@ -44,20 +44,23 @@ spec:
             - name: ConnectionStrings__DefaultConnection
               value: "Host=$(POSTGRES_HOST);Port=$(POSTGRES_PORT);Database=$(POSTGRES_DB);Username=$(POSTGRES_USER);Password=$(POSTGRES_PASSWORD)"
 
-          # Verifica que la API pueda consultar PostgreSQL.
+          # Verifica que la API y PostgreSQL esten disponibles.
           readinessProbe:
             httpGet:
-              path: /api/v1/products
+              path: /health/ready
               port: 8080
             initialDelaySeconds: 10
             periodSeconds: 10
+            timeoutSeconds: 5
 
-          # Comprueba que la API siga escuchando conexiones.
+          # Verifica que la aplicacion siga funcionando.
           livenessProbe:
-            tcpSocket:
+            httpGet:
+              path: /health/live
               port: 8080
             initialDelaySeconds: 20
             periodSeconds: 15
+            timeoutSeconds: 5
 
           # Recursos asignados al contenedor.
           resources:
