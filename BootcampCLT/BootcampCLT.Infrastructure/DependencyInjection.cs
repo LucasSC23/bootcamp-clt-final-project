@@ -1,4 +1,4 @@
-﻿using BootcampCLT.Application.Interfaces;
+using BootcampCLT.Application.Interfaces;
 using BootcampCLT.Infrastructure.Persistence;
 using BootcampCLT.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
@@ -23,10 +23,13 @@ public static class DependencyInjection
 
         // Registra el contexto de PostgreSQL.
         services.AddDbContext<InventoryDbContext>(options =>
-            options.UseNpgsql(connectionString));
+            options.UseNpgsql(connectionString, npgsql => npgsql.EnableRetryOnFailure(3)));
 
         // Registra la implementación del repositorio.
-        services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddScoped<ProductRepository>();
+        services.AddScoped<IProductReader>(sp => sp.GetRequiredService<ProductRepository>());
+        services.AddScoped<IProductWriter>(sp => sp.GetRequiredService<ProductRepository>());
+        services.AddScoped<IUnitOfWork, EfUnitOfWork>();
 
         return services;
     }

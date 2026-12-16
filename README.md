@@ -11,14 +11,14 @@ flowchart TD
     Client[Cliente / Scalar] --> API[ASP.NET Core API]
     API --> App[Application: Commands y Queries]
     App --> Domain[Domain: Product]
-    App --> Contract[IProductRepository]
+    App --> Contract[IProductReader / IProductWriter / IUnitOfWork]
     Infra[Infrastructure: EF Core] -. implementa .-> Contract
     Infra --> DB[(PostgreSQL)]
     API --> Seq[Serilog / Seq]
 ```
 
 - **Domain**: entidad Product, reglas invariantes y excepciones.
-- **Application**: casos de uso CQRS, DTOs, mapeos, interfaz de repositorio y política configurable de stock mínimo.
+- **Application**: casos de uso CQRS, DTOs, mapeos, interfaces segregadas, validadores FluentValidation, pipeline MediatR y política configurable de stock mínimo.
 - **Infrastructure**: implementación del repositorio, DbContext y migraciones.
 - **BootcampCLT**: controladores, composición de dependencias, OpenAPI, manejo global de errores y observabilidad.
 
@@ -26,15 +26,16 @@ flowchart TD
 
 | Método | Ruta | Respuestas esperadas |
 |---|---|---|
-| GET | /api/v1/products | 200 |
+| GET | /api/v1/products?search=texto | 200 |
 | GET | /api/v1/products/{id} | 200, 404 |
-| POST | /api/v1/products | 201, 400 |
-| PUT | /api/v1/products/{id} | 200, 400, 404 |
+| POST | /api/v1/products | 201, 400, 409 |
+| PUT | /api/v1/products/{id} | 200, 400, 404, 409 |
+| PATCH | /api/v1/products/{id} | 200, 400, 404, 409 |
 | DELETE | /api/v1/products/{id} | 204, 404 |
 | GET | /health/live | 200 si está viva |
 | GET | /health/ready | 200 si está lista, 503 si no |
 
-Los endpoints de productos también documentan 500 para errores inesperados. DELETE realiza eliminación lógica (IsActive=false). El stock mínimo predeterminado es 5; se aplica al crear y actualizar.
+Los endpoints de productos también documentan 500 para errores inesperados y 503 para fallos transitorios de PostgreSQL. DELETE realiza eliminación lógica (IsActive=false). El stock mínimo predeterminado es 5; se aplica al crear, reemplazar y modificar el stock mediante PATCH.
 
 ## Inicio rápido con Docker Compose (PowerShell)
 
@@ -137,13 +138,31 @@ kubectl exec -n inventory-helm deployment/inventory-api -- printenv Inventory__M
 
 Con mínimo 10, una creación o actualización con stock 9 devuelve 400 y con stock 10 se acepta si los demás datos son válidos. El ConfigMap y su checksum en el Deployment provocan el reemplazo de los Pods. Volver al valor predeterminado con el mismo upgrade usando `--set inventory.minimumStock=5`. La política no modifica registros preexistentes.
 
+## Validación y principios SOLID
+
+- Separación de consultas sin tracking, comandos con tracking y confirmación de cambios mediante Unit of Work.
+- Los handlers dependen de contratos `IProductReader`, `IProductWriter`, `IUnitOfWork` e `IStockPolicy`.
+- FluentValidation ejecuta validaciones de entrada mediante un comportamiento de MediatR. El dominio conserva sus invariantes.
+- Nombre obligatorio de hasta 120 caracteres, descripción hasta 1000, precio positivo con un máximo de dos decimales.
+- PATCH acepta los campos enviados y conserva los restantes; null representa omisión, y una descripción vacía permite borrarla. No se admite un PATCH vacío.
+- Búsqueda por nombre insensible a mayúsculas, con los comodines tratados como texto literal.
+- Nombres activos únicos por índice parcial de PostgreSQL, ignorando mayúsculas y espacios exteriores. Un duplicado devuelve 409; el nombre puede reutilizarse tras un borrado lógico.
+- En una base existente, si ya hay nombres activos duplicados, la migración se detiene sin borrar datos. Revisar y resolver los duplicados antes de desplegar:
+  `SELECT lower(btrim("Name")), count(*) FROM "Products" WHERE "IsActive" GROUP BY 1 HAVING count(*) > 1;`
+
+Ejecutar las pruebas unitarias con:
+
+```powershell
+dotnet test BootcampCLT/BootcampCLT.slnx -c Release
+```
+
 ## CI/CD y observabilidad
 
-El workflow .github/workflows/ci-cd.yml se ejecuta en pushes a main y feature/**, PR a main y manualmente. Restaura, compila, valida Helm, genera una imagen y despliega en Minikube temporal con Secrets propios y migraciones. Comprueba health checks, stock inválido y CRUD, incluyendo DELETE 204 seguido de GET 404.
+El workflow .github/workflows/ci-cd.yml se ejecuta en pushes a main y feature/**, PR a main y manualmente. Restaura, compila, ejecuta pruebas unitarias, valida Helm, genera una imagen y despliega en Minikube temporal con Secrets propios y migraciones. Comprueba health checks, stock inválido y CRUD, incluyendo búsqueda, PATCH, duplicados 409 y DELETE 204 seguido de GET 404.
 
 [Ver ejecuciones de GitHub Actions](https://github.com/LucasSC23/bootcamp-clt-final-project/actions).
 
-Serilog genera eventos estructurados en consola y Seq, con Application y Environment. Las peticiones exitosas se registran como Information, 4xx como Warning, 5xx como Error. El inicio registra MinimumStock.
+Serilog genera eventos estructurados en consola y Seq, con Application, Environment y CorrelationId; las respuestas incluyen X-Correlation-ID. Las peticiones exitosas se registran como Information, 4xx como Warning, 5xx como Error. El inicio registra MinimumStock.
 
 ## Alcance y seguridad
 

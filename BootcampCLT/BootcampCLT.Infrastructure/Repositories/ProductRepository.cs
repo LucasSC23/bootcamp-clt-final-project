@@ -1,56 +1,30 @@
-﻿using BootcampCLT.Application.Interfaces;
+using BootcampCLT.Application.Interfaces;
 using BootcampCLT.Domain.Entities;
 using BootcampCLT.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace BootcampCLT.Infrastructure.Repositories;
 
-// Implementa las operaciones de persistencia de productos.
-public class ProductRepository : IProductRepository
+public sealed class ProductRepository(InventoryDbContext context) : IProductReader, IProductWriter
 {
-    private readonly InventoryDbContext _context;
-
-    // Recibe el contexto mediante inyección de dependencias.
-    public ProductRepository(InventoryDbContext context)
+    public async Task<IReadOnlyList<Product>> GetAllAsync(string? search, CancellationToken cancellationToken)
     {
-        _context = context;
+        var query = context.Products.AsNoTracking().Where(p => p.IsActive);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            // Escapa comodines de LIKE: la búsqueda es por texto literal.
+            var term = search.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_");
+            query = query.Where(p => EF.Functions.ILike(p.Name, "%" + term + "%", "\\"));
+        }
+        return await query.OrderBy(p => p.Name).ThenBy(p => p.Id).ToListAsync(cancellationToken);
     }
 
-    // Obtiene todos los productos activos.
-    public async Task<IReadOnlyList<Product>> GetAllAsync(
-        CancellationToken cancellationToken)
-    {
-        return await _context.Products
-            .AsNoTracking()
-            .Where(product => product.IsActive)
-            .OrderBy(product => product.Name)
-            .ToListAsync(cancellationToken);
-    }
+    public Task<Product?> GetByIdAsync(Guid id, CancellationToken cancellationToken) =>
+        context.Products.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id && p.IsActive, cancellationToken);
 
-    // Busca un producto activo por su identificador.
-    public async Task<Product?> GetByIdAsync(
-        Guid id,
-        CancellationToken cancellationToken)
-    {
-        return await _context.Products
-            .FirstOrDefaultAsync(
-                product => product.Id == id && product.IsActive,
-                cancellationToken);
-    }
+    public Task<Product?> FindForUpdateAsync(Guid id, CancellationToken cancellationToken) =>
+        context.Products.FirstOrDefaultAsync(p => p.Id == id && p.IsActive, cancellationToken);
 
-    // Agrega un producto al contexto.
-    public async Task AddAsync(
-        Product product,
-        CancellationToken cancellationToken)
-    {
-        await _context.Products.AddAsync(
-            product, cancellationToken);
-    }
-
-    // Guarda los cambios en PostgreSQL.
-    public async Task SaveChangesAsync(
-        CancellationToken cancellationToken)
-    {
-        await _context.SaveChangesAsync(cancellationToken);
-    }
+    public async Task AddAsync(Product product, CancellationToken cancellationToken) =>
+        await context.Products.AddAsync(product, cancellationToken);
 }

@@ -39,6 +39,9 @@ jobs:
       - name: Compilar solucion
         run: dotnet build BootcampCLT/BootcampCLT.slnx -c Release --no-restore
 
+      - name: Ejecutar pruebas unitarias
+        run: dotnet test BootcampCLT/BootcampCLT.slnx -c Release --no-build --no-restore
+
       - name: Validar Helm Chart
         run: helm lint ./helm/inventory
 
@@ -163,6 +166,30 @@ jobs:
             -d '{"name":"Producto CI actualizado","description":"Prueba automatizada","price":15000,"stock":10}' \
             | jq -e '.stock == 10'
 
+          # El mismo nombre activo, sin distinguir mayúsculas, debe dar 409.
+          STATUS=$(curl --silent --show-error -o /dev/null -w '%{http_code}' \
+            -X POST "$URL/api/v1/products" -H "Content-Type: application/json" \
+            -d '{"name":" producto ci actualizado ","price":10000,"stock":5}')
+          test "$STATUS" = "409"
+
+          # PATCH modifica solo el stock y conserva el precio/nombre.
+          curl --fail --silent --show-error -X PATCH "$URL/api/v1/products/$ID" \
+            -H "Content-Type: application/json" -d '{"stock":12}' \
+            | jq -e '.stock == 12 and .price == 15000 and .name == "Producto CI actualizado"'
+
+          STATUS=$(curl --silent --show-error -o /dev/null -w '%{http_code}' \
+            -X PATCH "$URL/api/v1/products/$ID" -H "Content-Type: application/json" -d '{"stock":4}')
+          test "$STATUS" = "400"
+
+          STATUS=$(curl --silent --show-error -o /dev/null -w '%{http_code}' \
+            -X PATCH "$URL/api/v1/products/$ID" -H "Content-Type: application/json" -d '{}')
+          test "$STATUS" = "400"
+
+          curl --fail --silent --show-error "$URL/api/v1/products?search=ACTUALIZADO" \
+            | jq -e --arg id "$ID" 'length == 1 and .[0].id == $id and .[0].stock == 12'
+          curl --fail --silent --show-error "$URL/api/v1/products?search=no-existe" \
+            | jq -e 'length == 0'
+
           # Verifica la eliminacion.
           STATUS=$(curl --silent --show-error \
             -o /dev/null -w '%{http_code}' \
@@ -176,6 +203,11 @@ jobs:
             "$URL/api/v1/products/$ID")
 
           test "$STATUS" = "404"
+
+          # El nombre puede reutilizarse después de una eliminación lógica.
+          curl --fail --silent --show-error -X POST "$URL/api/v1/products" \
+            -H "Content-Type: application/json" -d '{"name":"Producto CI actualizado","price":10000,"stock":5}' \
+            | jq -e --arg id "$ID" '.id != $id'
 
           echo "Pruebas completadas correctamente"
 

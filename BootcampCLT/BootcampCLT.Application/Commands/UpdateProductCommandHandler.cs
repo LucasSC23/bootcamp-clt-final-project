@@ -1,4 +1,4 @@
-﻿using MediatR;
+using MediatR;
 using BootcampCLT.Application.DTOs;
 using BootcampCLT.Application.Interfaces;
 using BootcampCLT.Application.Mappings;
@@ -10,14 +10,17 @@ namespace BootcampCLT.Application.Commands;
 public class UpdateProductCommandHandler
     : IRequestHandler<UpdateProductCommand, ProductDto?>
 {
-    private readonly IProductRepository _repository;
-    private readonly StockPolicy _stockPolicy;
+    private readonly IProductWriter _repository;
+    private readonly IUnitOfWork _unitOfWork;
+    private readonly IStockPolicy _stockPolicy;
 
     public UpdateProductCommandHandler(
-        IProductRepository repository,
-        StockPolicy stockPolicy)
+        IProductWriter repository,
+        IUnitOfWork unitOfWork,
+        IStockPolicy stockPolicy)
     {
         _repository = repository;
+        _unitOfWork = unitOfWork;
         _stockPolicy = stockPolicy;
     }
 
@@ -25,7 +28,7 @@ public class UpdateProductCommandHandler
         UpdateProductCommand request,
         CancellationToken cancellationToken)
     {
-        var product = await _repository.GetByIdAsync(
+        var product = await _repository.FindForUpdateAsync(
             request.Id,
             cancellationToken
         );
@@ -45,7 +48,7 @@ public class UpdateProductCommandHandler
             request.Stock
         );
 
-        await _repository.SaveChangesAsync(
+        await _unitOfWork.SaveChangesAsync(
             cancellationToken
         );
 
