@@ -3,7 +3,6 @@ services:
   # Base de datos PostgreSQL.
   postgres:
     image: postgres:17
-    container_name: bootcamp-postgres
 
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
@@ -24,14 +23,43 @@ services:
 
     restart: unless-stopped
 
+  # Ejecuta las migraciones de la base de datos.
+  migration:
+    image: postgres:17
+
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+
+    volumes:
+      - ./k8s/migrations.sql:/migrations/migrations.sql:ro
+
+    command:
+      - psql
+      - -v
+      - ON_ERROR_STOP=1
+      - -h
+      - postgres
+      - -U
+      - "${POSTGRES_USER}"
+      - -d
+      - "${POSTGRES_DB}"
+      - -f
+      - /migrations/migrations.sql
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+    restart: "no"
+
   # Servidor de logging estructurado.
   seq:
     image: datalust/seq:2026.2.17886
-    container_name: bootcamp-seq
 
     environment:
       ACCEPT_EULA: "Y"
-      SEQ_FIRSTRUN_ADMINPASSWORD: ${SEQ_ADMIN_PASSWORD}
+      SEQ_FIRSTRUN_ADMINPASSWORDHASH: ${SEQ_ADMIN_PASSWORD_HASH}
+      SEQ_FIRSTRUN_REQUIREAUTHENTICATIONFORHTTPINGESTION: "False"
 
     ports:
       - "127.0.0.1:5341:80"
@@ -44,7 +72,6 @@ services:
   # API de gestion de inventario.
   api:
     image: bootcamp-inventory-api:1.2.0
-    container_name: bootcamp-api
 
     build:
       context: .
@@ -63,6 +90,10 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+
+      migration:
+        condition: service_completed_successfully
+
       seq:
         condition: service_started
 
