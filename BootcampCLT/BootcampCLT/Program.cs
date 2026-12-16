@@ -74,9 +74,23 @@ builder.Services.AddHealthChecks()
 
 var app = builder.Build();
 
-// Registra las peticiones HTTP y sus resultados.
-app.UseSerilogRequestLogging();
+// Clasifica las peticiones HTTP según su resultado.
+app.UseSerilogRequestLogging(options =>
+{
+    options.GetLevel = (context, elapsed, exception) =>
+    {
+        // Errores internos del servidor.
+        if (exception is not null || context.Response.StatusCode >= 500)
+            return LogEventLevel.Error;
 
+        // Errores de validacion o peticiones incorrectas.
+        if (context.Response.StatusCode >= 400)
+            return LogEventLevel.Warning;
+
+        // Peticiones exitosas.
+        return LogEventLevel.Information;
+    };
+});
 // Captura las excepciones de manera centralizada.
 app.UseExceptionHandler();
 
@@ -113,10 +127,7 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions
 app.Logger.LogInformation(
     "Inventory API iniciada en ambiente {Environment}",
     app.Environment.EnvironmentName);
-// Registra el inicio de nuestra aplicacion.
-app.Logger.LogInformation(
-    "Inventory API iniciada en ambiente {Environment}",
-    app.Environment.EnvironmentName);
+
 
 // Registra el stock minimo configurado.
 app.Logger.LogInformation(
