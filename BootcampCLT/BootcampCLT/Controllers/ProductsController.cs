@@ -1,4 +1,4 @@
-﻿using BootcampCLT.Application.Commands;
+using BootcampCLT.Application.Commands;
 using BootcampCLT.Application.Queries;
 using BootcampCLT.Application.DTOs;
 using BootcampCLT.Requests;
@@ -10,14 +10,14 @@ namespace BootcampCLT.Controllers;
 // Controlador responsable de gestionar los productos.
 [ApiController]
 [Route("api/v1/products")]
-[ProducesResponseType(typeof(ProblemDetails),
-    StatusCodes.Status500InternalServerError)]
+[ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
+[ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status503ServiceUnavailable)]
 public class ProductsController : ControllerBase
 {
-    private readonly IMediator _mediator;
+    private readonly ISender _mediator;
 
     // Recibe MediatR mediante inyeccion de dependencias.
-    public ProductsController(IMediator mediator)
+    public ProductsController(ISender mediator)
     {
         _mediator = mediator;
     }
@@ -28,10 +28,11 @@ public class ProductsController : ControllerBase
     [ProducesResponseType(typeof(IReadOnlyList<ProductDto>),
         StatusCodes.Status200OK)]
     public async Task<ActionResult<IReadOnlyList<ProductDto>>> GetAll(
+        [FromQuery] string? search,
         CancellationToken cancellationToken)
     {
         var products = await _mediator.Send(
-            new GetProductsQuery(), cancellationToken);
+            new GetProductsQuery(search), cancellationToken);
 
         return Ok(products);
     }
@@ -64,6 +65,7 @@ public class ProductsController : ControllerBase
         StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ProblemDetails),
         StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public async Task<ActionResult<ProductDto>> Create(
         [FromBody] ProductRequest request,
         CancellationToken cancellationToken)
@@ -93,6 +95,7 @@ public class ProductsController : ControllerBase
         StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails),
         StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     [ProducesResponseType(typeof(ProblemDetails),
         StatusCodes.Status404NotFound)]
     public async Task<ActionResult<ProductDto>> Update(
@@ -115,6 +118,21 @@ public class ProductsController : ControllerBase
         if (product is null)
             return NotFound();
 
+        return Ok(product);
+    }
+
+    // PATCH: modifica únicamente los campos enviados.
+    [HttpPatch("{id:guid}")]
+    [ProducesResponseType(typeof(ProductDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    public async Task<ActionResult<ProductDto>> Patch(Guid id, [FromBody] PatchProductRequest request,
+        CancellationToken cancellationToken)
+    {
+        var product = await _mediator.Send(new PatchProductCommand(id, request.Name,
+            request.Description, request.Price, request.Stock), cancellationToken);
+        if (product is null) return NotFound();
         return Ok(product);
     }
 

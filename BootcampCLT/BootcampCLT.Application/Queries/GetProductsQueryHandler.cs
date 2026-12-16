@@ -1,4 +1,4 @@
-﻿using MediatR;
+using MediatR;
 using BootcampCLT.Application.DTOs;
 using BootcampCLT.Application.Interfaces;
 using BootcampCLT.Application.Mappings;
@@ -9,10 +9,10 @@ namespace BootcampCLT.Application.Queries;
 public class GetProductsQueryHandler
     : IRequestHandler<GetProductsQuery, IReadOnlyList<ProductDto>>
 {
-    private readonly IProductRepository _repository;
+    private readonly IProductReader _repository;
 
     // Recibe el repositorio mediante inyección de dependencias.
-    public GetProductsQueryHandler(IProductRepository repository)
+    public GetProductsQueryHandler(IProductReader repository)
     {
         _repository = repository;
     }
@@ -23,7 +23,7 @@ public class GetProductsQueryHandler
         CancellationToken cancellationToken)
     {
         var products = await _repository.GetAllAsync(
-            cancellationToken
+            request.Search, cancellationToken
         );
 
         return products

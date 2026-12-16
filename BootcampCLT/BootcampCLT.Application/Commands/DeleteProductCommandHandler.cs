@@ -1,4 +1,4 @@
-﻿using MediatR;
+using MediatR;
 using BootcampCLT.Application.Interfaces;
 
 namespace BootcampCLT.Application.Commands;
@@ -7,13 +7,16 @@ namespace BootcampCLT.Application.Commands;
 public class DeleteProductCommandHandler
     : IRequestHandler<DeleteProductCommand, bool>
 {
-    private readonly IProductRepository _repository;
+    private readonly IProductWriter _repository;
+    private readonly IUnitOfWork _unitOfWork;
 
     // Recibe el repositorio mediante inyección de dependencias.
     public DeleteProductCommandHandler(
-        IProductRepository repository)
+        IProductWriter repository,
+        IUnitOfWork unitOfWork)
     {
         _repository = repository;
+        _unitOfWork = unitOfWork;
     }
 
     // Procesa la solicitud de eliminación.
@@ -22,7 +25,7 @@ public class DeleteProductCommandHandler
         CancellationToken cancellationToken)
     {
         // Busca el producto solicitado.
-        var product = await _repository.GetByIdAsync(
+        var product = await _repository.FindForUpdateAsync(
             request.Id,
             cancellationToken
         );
@@ -37,7 +40,7 @@ public class DeleteProductCommandHandler
         product.Deactivate();
 
         // Persiste los cambios.
-        await _repository.SaveChangesAsync(
+        await _unitOfWork.SaveChangesAsync(
             cancellationToken
         );
 

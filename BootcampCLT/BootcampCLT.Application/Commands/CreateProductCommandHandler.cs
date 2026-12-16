@@ -1,4 +1,4 @@
-﻿using MediatR;
+using MediatR;
 using BootcampCLT.Application.DTOs;
 using BootcampCLT.Application.Interfaces;
 using BootcampCLT.Application.Mappings;
@@ -11,14 +11,17 @@ namespace BootcampCLT.Application.Commands;
 public class CreateProductCommandHandler
     : IRequestHandler<CreateProductCommand, ProductDto>
 {
-    private readonly IProductRepository _repository;
-    private readonly StockPolicy _stockPolicy;
+    private readonly IProductWriter _repository;
+    private readonly IUnitOfWork _unitOfWork;
+    private readonly IStockPolicy _stockPolicy;
 
     public CreateProductCommandHandler(
-        IProductRepository repository,
-        StockPolicy stockPolicy)
+        IProductWriter repository,
+        IUnitOfWork unitOfWork,
+        IStockPolicy stockPolicy)
     {
         _repository = repository;
+        _unitOfWork = unitOfWork;
         _stockPolicy = stockPolicy;
     }
 
@@ -42,7 +45,7 @@ public class CreateProductCommandHandler
             cancellationToken
         );
 
-        await _repository.SaveChangesAsync(
+        await _unitOfWork.SaveChangesAsync(
             cancellationToken
         );
 

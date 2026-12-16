@@ -1,4 +1,3 @@
-﻿
 using BootcampCLT.Domain.Exceptions;
 
 namespace BootcampCLT.Domain.Entities;
@@ -30,7 +29,7 @@ public class Product
         decimal price,
         int stock)
     {
-        Validate(name, price, stock);
+        Validate(name, description, price, stock);
 
         Id = Guid.NewGuid();
         Name = name.Trim();
@@ -48,7 +47,7 @@ public class Product
         decimal price,
         int stock)
     {
-        Validate(name, price, stock);
+        Validate(name, description, price, stock);
 
         Name = name.Trim();
         Description = description?.Trim() ?? string.Empty;
@@ -67,19 +66,23 @@ public class Product
     // Garantiza el cumplimiento de las reglas de negocio.
     private static void Validate(
         string name,
+        string? description,
         decimal price,
         int stock)
     {
-        if (string.IsNullOrWhiteSpace(name))
+        if (!ProductRules.IsNameValid(name))
         {
             throw new DomainException(
-                "Product name is required.");
+                "Product name is required and must have at most 120 characters.");
         }
 
-        if (price <= 0)
+        if (!ProductRules.IsDescriptionValid(description))
+            throw new DomainException("Description must have at most 1000 characters.");
+
+        if (!ProductRules.IsPriceValid(price))
         {
             throw new DomainException(
-                "Price must be greater than zero.");
+                "Price must be positive, within numeric(18,2), and have at most two decimal places.");
         }
 
         if (stock < 0)

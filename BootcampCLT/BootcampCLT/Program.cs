@@ -57,7 +57,7 @@ var minimumStock = builder.Configuration
 
 // Registra la politica mediante inyeccion de dependencias.
 builder.Services.AddSingleton(
-    new StockPolicy(minimumStock));
+    (IStockPolicy)new StockPolicy(minimumStock));
 
 
 // Verifica la disponibilidad de PostgreSQL
@@ -73,6 +73,15 @@ builder.Services.AddHealthChecks()
         });
 
 var app = builder.Build();
+
+// Usa un identificador generado por el servidor para relacionar logs y respuestas.
+app.Use(async (context, next) =>
+{
+    var correlationId = context.TraceIdentifier;
+    context.Response.Headers["X-Correlation-ID"] = correlationId;
+    using (Serilog.Context.LogContext.PushProperty("CorrelationId", correlationId))
+        await next(context);
+});
 
 // Clasifica las peticiones HTTP según su resultado.
 app.UseSerilogRequestLogging(options =>

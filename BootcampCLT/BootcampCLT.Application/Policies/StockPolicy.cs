@@ -1,9 +1,9 @@
-﻿using BootcampCLT.Domain.Exceptions;
+using BootcampCLT.Domain.Exceptions;
 
 namespace BootcampCLT.Application.Policies;
 
 // Centraliza la politica configurable de stock.
-public sealed class StockPolicy
+public sealed class StockPolicy : IStockPolicy
 {
     public int MinimumStock { get; }
 
