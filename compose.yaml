@@ -26,7 +26,7 @@ services:
 
   # Servidor de logging estructurado.
   seq:
-    image: datalust/seq:latest
+    image: datalust/seq:2026.2.17886
     container_name: bootcamp-seq
 
     environment:
@@ -43,7 +43,7 @@ services:
 
   # API de gestion de inventario.
   api:
-    image: bootcamp-inventory-api:1.1.0
+    image: bootcamp-inventory-api:1.2.0
     container_name: bootcamp-api
 
     build:
@@ -55,6 +55,7 @@ services:
       ASPNETCORE_HTTP_PORTS: 8080
       ConnectionStrings__DefaultConnection: "Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}"
       Seq__ServerUrl: "http://seq:5341"
+      Inventory__MinimumStock: "${MINIMUM_STOCK:-5}"
 
     ports:
       - "127.0.0.1:8080:8080"

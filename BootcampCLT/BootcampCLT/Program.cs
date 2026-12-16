@@ -1,12 +1,14 @@
 using BootcampCLT.Application;
+using BootcampCLT.Application.Policies;
+using BootcampCLT.Exceptions;
 using BootcampCLT.Infrastructure;
 using BootcampCLT.Infrastructure.Persistence;
-using BootcampCLT.Exceptions;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
 using Serilog;
 using Serilog.Events;
+
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -46,6 +48,17 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 // Registra las capas de nuestra arquitectura.
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
+
+// Obtiene el stock minimo desde la configuracion.
+var minimumStock = builder.Configuration
+    .GetValue<int?>("Inventory:MinimumStock")
+    ?? throw new InvalidOperationException(
+        "Minimum stock is not configured.");
+
+// Registra la politica mediante inyeccion de dependencias.
+builder.Services.AddSingleton(
+    new StockPolicy(minimumStock));
+
 
 // Verifica la disponibilidad de PostgreSQL
 // y comprueba que exista la tabla Products.
@@ -100,6 +113,15 @@ app.MapHealthChecks("/health/ready", new HealthCheckOptions
 app.Logger.LogInformation(
     "Inventory API iniciada en ambiente {Environment}",
     app.Environment.EnvironmentName);
+// Registra el inicio de nuestra aplicacion.
+app.Logger.LogInformation(
+    "Inventory API iniciada en ambiente {Environment}",
+    app.Environment.EnvironmentName);
+
+// Registra el stock minimo configurado.
+app.Logger.LogInformation(
+    "Minimum stock configured: {MinimumStock}",
+    minimumStock);
 
 // Inicia la API.
 app.Run();

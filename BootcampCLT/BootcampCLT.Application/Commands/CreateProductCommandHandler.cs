@@ -2,28 +2,33 @@
 using BootcampCLT.Application.DTOs;
 using BootcampCLT.Application.Interfaces;
 using BootcampCLT.Application.Mappings;
+using BootcampCLT.Application.Policies;
 using BootcampCLT.Domain.Entities;
 
 namespace BootcampCLT.Application.Commands;
 
-// Ejecuta el caso de uso de creación de productos.
+// Ejecuta el caso de uso de creacion de productos.
 public class CreateProductCommandHandler
     : IRequestHandler<CreateProductCommand, ProductDto>
 {
     private readonly IProductRepository _repository;
+    private readonly StockPolicy _stockPolicy;
 
-    // Recibe el repositorio mediante inyección de dependencias.
     public CreateProductCommandHandler(
-        IProductRepository repository)
+        IProductRepository repository,
+        StockPolicy stockPolicy)
     {
         _repository = repository;
+        _stockPolicy = stockPolicy;
     }
 
-    // Procesa la solicitud de creación.
     public async Task<ProductDto> Handle(
         CreateProductCommand request,
         CancellationToken cancellationToken)
     {
+        // Valida el stock minimo configurable.
+        _stockPolicy.Validate(request.Stock);
+
         // Crea el producto aplicando las reglas del dominio.
         var product = new Product(
             request.Name,
@@ -32,18 +37,15 @@ public class CreateProductCommandHandler
             request.Stock
         );
 
-        // Agrega el producto al repositorio.
         await _repository.AddAsync(
             product,
             cancellationToken
         );
 
-        // Guarda los cambios.
         await _repository.SaveChangesAsync(
             cancellationToken
         );
 
-        // Convierte la entidad en un DTO.
         return product.ToDto();
     }
 }

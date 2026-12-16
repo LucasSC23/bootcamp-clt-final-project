@@ -75,19 +75,16 @@ jobs:
       - name: Cargar imagen
         run: minikube image load bootcamp-inventory-api:ci
 
-      # Prepara el namespace y las credenciales temporales.
-      - name: Configurar Kubernetes
+            # Despliega la API, PostgreSQL y Seq.
+      - name: Desplegar con Helm
         run: |
-          kubectl create namespace inventory-ci
-
-          DB_PASSWORD=$(openssl rand -hex 24)
-
-          echo "::add-mask::$DB_PASSWORD"
-
-          kubectl create secret generic inventory-secret \
+          helm upgrade --install inventory ./helm/inventory \
             --namespace inventory-ci \
-            --from-literal=POSTGRES_USER=inventoryuser \
-            --from-literal=POSTGRES_PASSWORD="$DB_PASSWORD"
+            --set-string api.image=bootcamp-inventory-api:ci \
+            --set inventory.minimumStock=5 \
+            --wait \
+            --wait-for-jobs \
+            --timeout 8m
 
       # Despliega la API y PostgreSQL.
       - name: Desplegar con Helm
@@ -127,6 +124,14 @@ jobs:
 
           curl --fail "$URL/api/v1/products"
 
+	  # Verifica que se rechace un stock inferior al minimo.
+          INVALID_STATUS=$(curl --silent --show-error \
+            -o /dev/null -w '%{http_code}' \
+            -X POST "$URL/api/v1/products" \
+            -H "Content-Type: application/json" \
+            -d '{"name":"Stock invalido","description":"Prueba 				  	     CI","price":10000,"stock":4}')
+
+          test "$INVALID_STATUS" = "400"
           PRODUCT=$(curl --fail --silent --show-error \
             -X POST "$URL/api/v1/products" \
             -H "Content-Type: application/json" \
