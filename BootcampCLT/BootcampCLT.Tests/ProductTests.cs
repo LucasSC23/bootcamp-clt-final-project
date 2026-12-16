@@ -101,7 +101,7 @@ public sealed class ProductTests
 
     [Fact]
     public void EmptyPatchIsRejectedByValidator() =>
-        Assert.False(new PatchProductValidator().Validate(new(Guid.NewGuid(), null, null, null, null)).IsValid);
+        Assert.False(new PatchProductValidator().Validate(new PatchProductCommand(Guid.NewGuid(), null, null, null, null)).IsValid);
 
     [Fact]
     public void SoftDeletePersistsDeactivation()
