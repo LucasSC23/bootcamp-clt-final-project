@@ -13,7 +13,6 @@ on:
 
   workflow_dispatch:
 
-# Permisos minimos necesarios.
 permissions:
   contents: read
 
@@ -26,35 +25,27 @@ jobs:
 
     steps:
 
-      # Obtiene el codigo del repositorio.
       - name: Checkout
         uses: actions/checkout@v5
 
-      # Configura el SDK definido en global.json.
       - name: Configurar .NET
         uses: actions/setup-dotnet@v5
         with:
           global-json-file: global.json
 
-      # Restaura las dependencias NuGet.
       - name: Restaurar dependencias
         run: dotnet restore BootcampCLT/BootcampCLT.slnx
 
-      # Compila nuestra solucion.
       - name: Compilar solucion
         run: dotnet build BootcampCLT/BootcampCLT.slnx -c Release --no-restore
 
-      # Valida la estructura de Helm.
       - name: Validar Helm Chart
         run: helm lint ./helm/inventory
 
   # DESPLIEGUE CONTINUO
   cd:
     name: Desplegar en Minikube temporal
-
-    # Solo se ejecuta si CI finaliza correctamente.
     needs: ci
-
     runs-on: ubuntu-24.04
     timeout-minutes: 25
 
@@ -63,19 +54,46 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
-      # Construye la imagen de nuestra API.
       - name: Construir imagen Docker
         run: docker build -t bootcamp-inventory-api:ci .
 
-      # Inicia Kubernetes.
       - name: Iniciar Minikube
         run: minikube start --driver=docker --cpus=2 --memory=4096
 
-      # Carga la imagen dentro del cluster.
       - name: Cargar imagen
         run: minikube image load bootcamp-inventory-api:ci
 
-            # Despliega la API, PostgreSQL y Seq.
+      # Crea las credenciales temporales del entorno.
+      - name: Configurar Kubernetes
+        run: |
+          kubectl create namespace inventory-ci
+
+          DB_PASSWORD=$(openssl rand -hex 24)
+
+          echo "::add-mask::$DB_PASSWORD"
+
+          kubectl create secret generic inventory-secret \
+            --namespace inventory-ci \
+            --from-literal=POSTGRES_USER=inventoryuser \
+            --from-literal=POSTGRES_PASSWORD="$DB_PASSWORD"
+
+          SEQ_PASSWORD=$(openssl rand -hex 24)
+
+          echo "::add-mask::$SEQ_PASSWORD"
+
+          SEQ_HASH=$(printf '%s\n' "$SEQ_PASSWORD" | \
+            docker run --rm -i \
+            datalust/seq:2026.2.17886 config hash)
+
+          test -n "$SEQ_HASH"
+
+          echo "::add-mask::$SEQ_HASH"
+
+          kubectl create secret generic inventory-seq-secret \
+            --namespace inventory-ci \
+            --from-literal=SEQ_ADMIN_PASSWORD_HASH="$SEQ_HASH"
+
+      # Despliega PostgreSQL, API y Seq.
       - name: Desplegar con Helm
         run: |
           helm upgrade --install inventory ./helm/inventory \
@@ -86,26 +104,18 @@ jobs:
             --wait-for-jobs \
             --timeout 8m
 
-      # Despliega la API y PostgreSQL.
-      - name: Desplegar con Helm
-        run: |
-          helm upgrade --install inventory ./helm/inventory \
-            --namespace inventory-ci \
-            --set-string api.image=bootcamp-inventory-api:ci \
-            --wait \
-            --wait-for-jobs \
-            --timeout 5m
-
-      # Verifica el estado del despliegue.
       - name: Verificar Kubernetes
         run: |
           kubectl rollout status deployment/inventory-api \
             -n inventory-ci --timeout=180s
 
+          kubectl rollout status deployment/seq \
+            -n inventory-ci --timeout=180s
+
           kubectl get deployments,pods,services,jobs,pvc \
             -n inventory-ci
 
-      # Comprueba que nuestra API realmente funciona.
+      # Pruebas funcionales de la API.
       - name: Probar API
         run: |
           kubectl port-forward service/inventory-api \
@@ -117,6 +127,7 @@ jobs:
 
           URL="http://127.0.0.1:8080"
 
+          # Verifica los Health Checks.
           curl --fail --retry 15 --retry-connrefused \
             --retry-delay 2 "$URL/health/live"
 
@@ -124,14 +135,18 @@ jobs:
 
           curl --fail "$URL/api/v1/products"
 
-	  # Verifica que se rechace un stock inferior al minimo.
+          # Comprueba la politica de stock minimo.
           INVALID_STATUS=$(curl --silent --show-error \
-            -o /dev/null -w '%{http_code}' \
+            -o invalid-stock.json -w '%{http_code}' \
             -X POST "$URL/api/v1/products" \
             -H "Content-Type: application/json" \
-            -d '{"name":"Stock invalido","description":"Prueba 				  	     CI","price":10000,"stock":4}')
+            -d '{"name":"Stock invalido","description":"Prueba CI","price":10000,"stock":4}')
 
           test "$INVALID_STATUS" = "400"
+
+          jq -e '.detail | contains("5")' invalid-stock.json
+
+          # Crea un producto valido.
           PRODUCT=$(curl --fail --silent --show-error \
             -X POST "$URL/api/v1/products" \
             -H "Content-Type: application/json" \
@@ -139,19 +154,23 @@ jobs:
 
           ID=$(echo "$PRODUCT" | jq -er '.id')
 
+          # Consulta el producto.
           curl --fail "$URL/api/v1/products/$ID"
 
+          # Comprueba la actualizacion del producto.
           curl --fail -X PUT "$URL/api/v1/products/$ID" \
             -H "Content-Type: application/json" \
             -d '{"name":"Producto CI actualizado","description":"Prueba automatizada","price":15000,"stock":10}' \
             | jq -e '.stock == 10'
 
+          # Verifica la eliminacion.
           STATUS=$(curl --silent --show-error \
             -o /dev/null -w '%{http_code}' \
             -X DELETE "$URL/api/v1/products/$ID")
 
           test "$STATUS" = "204"
 
+          # Verifica que el producto ya no este disponible.
           STATUS=$(curl --silent --show-error \
             -o /dev/null -w '%{http_code}' \
             "$URL/api/v1/products/$ID")
@@ -160,9 +179,11 @@ jobs:
 
           echo "Pruebas completadas correctamente"
 
-      # Muestra informacion util si falla el despliegue.
+      # Diagnostico automatico ante errores.
       - name: Diagnosticar errores
         if: failure()
         run: |
           kubectl get pods,jobs -n inventory-ci || true
+          kubectl describe pods -n inventory-ci || true
           kubectl logs deployment/inventory-api -n inventory-ci --tail=100 || true
+          kubectl logs deployment/seq -n inventory-ci --tail=50 || true
